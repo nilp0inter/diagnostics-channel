@@ -1,0 +1,14 @@
+{
+  "manifestVersion": 1,
+  "repositoryId": "1305223892",
+  "packageVersion": "1.0.0",
+  "entryModule": "plugin",
+  "presentation": {
+    "label": "Diagnostics Channel",
+    "summary": "External diagnostics package backplane"
+  },
+  "runtime": {
+    "luaVersion": "Lua 5.4",
+    "apiVersion": "subspace-lua-v1"
+  }
+}
