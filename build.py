@@ -2,7 +2,6 @@
 import os
 import sys
 import json
-import zipfile
 import hashlib
 import binascii
 import argparse
@@ -12,7 +11,7 @@ def compute_crc32(data: bytes) -> int:
 
 def main():
     parser = argparse.ArgumentParser(description="Deterministic builder for Subspace Lua Channel Package")
-    parser.add_argument("--version", help="Override package version in manifest.json")
+    parser.add_argument("--version", help="Compatibility flag; only 1.2.0 is accepted")
     parser.add_argument("--output", default="subspace-channel.zip", help="Output ZIP file name")
     args = parser.parse_args()
 
@@ -32,34 +31,34 @@ def main():
     with open(manifest_path, "r", encoding="utf-8") as f:
         manifest = json.load(f)
 
-    # Override version if requested
-    version = args.version if args.version else manifest.get("packageVersion")
-    if not version:
-        print("Error: packageVersion not specified in manifest.json and no override given.", file=sys.stderr)
+    # Diagnostics has one immutable evolved package version. Refuse a stale
+    # manifest or an override that could produce an incompatible release marker.
+    version = "1.2.0"
+    if args.version and args.version != version:
+        print(f"Error: only package version {version} is supported.", file=sys.stderr)
+        sys.exit(1)
+    if manifest.get("packageVersion") != version:
+        print(f"Error: manifest packageVersion must be {version}.", file=sys.stderr)
         sys.exit(1)
 
-    manifest["packageVersion"] = version
-
-    # Read and replace placeholder in plugin.lua
-    with open(plugin_path, "r", encoding="utf-8") as f:
+    # Read the sole canonical Lua source and substitute the deterministic
+    # release marker. No generated, native, bytecode, or non-Lua files enter
+    # the archive.
+    with open(plugin_path, "r", encoding="utf-8", newline="") as f:
         plugin_src = f.read()
-
     plugin_built = plugin_src.replace("{{RELEASE_MARKER}}", version)
 
-    # Convert to bytes
-    manifest_bytes = json.dumps(manifest, separators=(',', ':')).encode("utf-8")
+    manifest_bytes = json.dumps(
+        manifest,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
     plugin_bytes = plugin_built.encode("utf-8")
 
-    # Fixed time for determinism
-    date_time = (2026, 7, 18, 0, 0, 0)
-
-    # Define ZIP entries
-    # Permissions in ZipInfo: external_attr is unixMode << 16
-    # REGULAR_FILE_0644 = 0o100644 = 0x81a4 => external_attr = 0x81a40000
-    # DIRECTORY_0755 = 0o040755 = 0x41ed => external_attr = 0x41ed0000
+    # Define ZIP entries in canonical source order. The archive contains no
+    # directory records: only the manifest and Lua source bytes are shipped.
     entries = [
         ("manifest.json", manifest_bytes, 0x81a40000, False),
-        ("lua/", b"", 0x41ed0000, True),
         ("lua/plugin.lua", plugin_bytes, 0x81a40000, False),
     ]
 

@@ -222,7 +222,8 @@ def validate_zip(zip_path: str, expected_repo_id: str):
     regular_entries = [e for e in entries if not e["is_dir"]]
     directory_entries = [e for e in entries if e["is_dir"]]
 
-    expected_parent_dirs = set()
+    if directory_entries:
+        raise ValueError("Directory entries are prohibited; archive must contain only manifest and Lua sources")
     total_source_bytes = 0
 
     for entry in regular_entries:
@@ -233,20 +234,13 @@ def validate_zip(zip_path: str, expected_repo_id: str):
             if entry["uncomp_size"] > Bounds.max_per_module_bytes:
                 raise ValueError(f"Module {entry['name']} size exceeds limit")
             total_source_bytes += entry["uncomp_size"]
-            parts = entry["name"].split("/")
-            curr = ""
-            for p in parts[:-1]:
-                curr += p + "/"
-                expected_parent_dirs.add(curr)
         else:
             raise ValueError(f"Unexpected file in ZIP: {entry['name']}")
 
     if total_source_bytes > Bounds.max_total_source_bytes:
         raise ValueError("Total source code size exceeds limit")
 
-    for dir_entry in directory_entries:
-        if dir_entry["name"] not in expected_parent_dirs:
-            raise ValueError(f"Unexpected directory in ZIP: {dir_entry['name']}")
+    # Directory entries were rejected above; no implicit archive scaffolding is allowed.
 
     # Verify local file headers and extract contents
     manifest_bytes = None
@@ -350,15 +344,18 @@ def validate_zip(zip_path: str, expected_repo_id: str):
         raise ValueError(f"Malformed manifest JSON: {e}")
 
     allowed_root_keys = {
-        "manifestVersion", "repositoryId", "packageVersion", "entryModule", "presentation", "runtime"
+        "manifestVersion", "repositoryId", "packageVersion", "entryModule", "presentation", "runtime",
+        "configuration", "capabilities",
     }
 
-    if set(manifest_map.keys()) != allowed_root_keys:
-        extra = set(manifest_map.keys()) - allowed_root_keys
-        missing = allowed_root_keys - set(manifest_map.keys())
-        if extra:
-            raise ValueError(f"Unknown fields in manifest: {', '.join(extra)}")
-        raise ValueError(f"Malformed manifest: missing required fields {', '.join(missing)}")
+    if not isinstance(manifest_map, dict) or set(manifest_map.keys()) != allowed_root_keys:
+        if isinstance(manifest_map, dict):
+            extra = set(manifest_map.keys()) - allowed_root_keys
+            missing = allowed_root_keys - set(manifest_map.keys())
+            if extra:
+                raise ValueError(f"Unknown fields in manifest: {', '.join(extra)}")
+            raise ValueError(f"Malformed manifest: missing required fields {', '.join(missing)}")
+        raise ValueError("Manifest root must be an object")
 
     if manifest_map["manifestVersion"] != 1:
         raise ValueError(f"Unsupported manifestVersion: {manifest_map['manifestVersion']}")
@@ -371,8 +368,8 @@ def validate_zip(zip_path: str, expected_repo_id: str):
         raise ValueError(f"Repository ID mismatch: manifest={repo_id_str}, expected={expected_repo_id}")
 
     package_version = manifest_map["packageVersion"]
-    if not isinstance(package_version, str) or not package_version.strip():
-        raise ValueError("packageVersion must be a non-blank string")
+    if package_version != "1.2.0":
+        raise ValueError("Diagnostics packageVersion must be exactly 1.2.0")
 
     entry_module = manifest_map["entryModule"]
     if not isinstance(entry_module, str) or not entry_module.strip() or not CANONICAL_MODULE_REGEX.match(entry_module):
@@ -397,6 +394,25 @@ def validate_zip(zip_path: str, expected_repo_id: str):
 
     if runtime["apiVersion"] != "subspace-lua-v1":
         raise ValueError(f"Incompatible API version: {runtime['apiVersion']}")
+    configuration = manifest_map["configuration"]
+    if not isinstance(configuration, dict) or set(configuration.keys()) != {"schemaVersion", "data", "ui"}:
+        raise ValueError("configuration structure is invalid")
+    if type(configuration["schemaVersion"]) is not int or configuration["schemaVersion"] != 1:
+        raise ValueError("configuration schemaVersion must be integer 1")
+
+    data = configuration["data"]
+    if not isinstance(data, dict) or set(data.keys()) != {"additionalProperties", "fields"}:
+        raise ValueError("configuration data structure is invalid")
+    if data["additionalProperties"] is not False or data["fields"] != []:
+        raise ValueError("Diagnostics configuration data must be closed and empty")
+
+    ui = configuration["ui"]
+    if not isinstance(ui, dict) or set(ui.keys()) != {"fields"} or ui["fields"] != []:
+        raise ValueError("Diagnostics configuration UI must be empty")
+
+    capabilities = manifest_map["capabilities"]
+    if not isinstance(capabilities, list) or capabilities != []:
+        raise ValueError("Diagnostics capabilities must be an empty array")
 
     if entry_module not in lua_modules:
         raise ValueError(f"Entry module '{entry_module}' not found in package files")
