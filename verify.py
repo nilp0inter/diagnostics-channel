@@ -345,7 +345,7 @@ def validate_zip(zip_path: str, expected_repo_id: str):
 
     allowed_root_keys = {
         "manifestVersion", "repositoryId", "packageVersion", "entryModule", "presentation", "runtime",
-        "configuration", "capabilities",
+        "configuration", "resources", "capabilities",
     }
 
     if not isinstance(manifest_map, dict) or set(manifest_map.keys()) != allowed_root_keys:
@@ -368,8 +368,8 @@ def validate_zip(zip_path: str, expected_repo_id: str):
         raise ValueError(f"Repository ID mismatch: manifest={repo_id_str}, expected={expected_repo_id}")
 
     package_version = manifest_map["packageVersion"]
-    if package_version != "1.2.0":
-        raise ValueError("Diagnostics packageVersion must be exactly 1.2.0")
+    if package_version != "1.3.0":
+        raise ValueError("Diagnostics packageVersion must be exactly 1.3.0")
 
     entry_module = manifest_map["entryModule"]
     if not isinstance(entry_module, str) or not entry_module.strip() or not CANONICAL_MODULE_REGEX.match(entry_module):
@@ -409,6 +409,12 @@ def validate_zip(zip_path: str, expected_repo_id: str):
     ui = configuration["ui"]
     if not isinstance(ui, dict) or set(ui.keys()) != {"fields"} or ui["fields"] != []:
         raise ValueError("Diagnostics configuration UI must be empty")
+
+    resources = manifest_map["resources"]
+    if not isinstance(resources, dict) or set(resources.keys()) != {"mounts"}:
+        raise ValueError("resources structure is invalid")
+    if not isinstance(resources["mounts"], list) or resources["mounts"] != []:
+        raise ValueError("Diagnostics resources must declare an empty mounts array")
 
     capabilities = manifest_map["capabilities"]
     if not isinstance(capabilities, list) or capabilities != []:
