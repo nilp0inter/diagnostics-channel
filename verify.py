@@ -345,7 +345,7 @@ def validate_zip(zip_path: str, expected_repo_id: str):
 
     allowed_root_keys = {
         "manifestVersion", "repositoryId", "packageVersion", "entryModule", "presentation", "runtime",
-        "configuration", "resources", "capabilities",
+        "configuration", "resources", "profileTypes", "choiceResolvers", "workQueues", "capabilities",
     }
 
     if not isinstance(manifest_map, dict) or set(manifest_map.keys()) != allowed_root_keys:
@@ -368,8 +368,8 @@ def validate_zip(zip_path: str, expected_repo_id: str):
         raise ValueError(f"Repository ID mismatch: manifest={repo_id_str}, expected={expected_repo_id}")
 
     package_version = manifest_map["packageVersion"]
-    if package_version != "1.3.0":
-        raise ValueError("Diagnostics packageVersion must be exactly 1.3.0")
+    if package_version != "1.3.1":
+        raise ValueError("Diagnostics packageVersion must be exactly 1.3.1")
 
     entry_module = manifest_map["entryModule"]
     if not isinstance(entry_module, str) or not entry_module.strip() or not CANONICAL_MODULE_REGEX.match(entry_module):
@@ -419,6 +419,18 @@ def validate_zip(zip_path: str, expected_repo_id: str):
     capabilities = manifest_map["capabilities"]
     if not isinstance(capabilities, list) or capabilities != []:
         raise ValueError("Diagnostics capabilities must be an empty array")
+
+    profile_types = manifest_map["profileTypes"]
+    if not isinstance(profile_types, list) or profile_types != []:
+        raise ValueError("Diagnostics profileTypes must be an empty array")
+
+    choice_resolvers = manifest_map["choiceResolvers"]
+    if not isinstance(choice_resolvers, list) or choice_resolvers != []:
+        raise ValueError("Diagnostics choiceResolvers must be an empty array")
+
+    work_queues = manifest_map["workQueues"]
+    if not isinstance(work_queues, list) or work_queues != []:
+        raise ValueError("Diagnostics workQueues must be an empty array")
 
     if entry_module not in lua_modules:
         raise ValueError(f"Entry module '{entry_module}' not found in package files")

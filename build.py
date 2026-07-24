@@ -11,7 +11,7 @@ def compute_crc32(data: bytes) -> int:
 
 def main():
     parser = argparse.ArgumentParser(description="Deterministic builder for Subspace Lua Channel Package")
-    parser.add_argument("--version", help="Compatibility flag; only 1.3.0 is accepted")
+    parser.add_argument("--version", help="Compatibility flag; only 1.3.1 is accepted")
     parser.add_argument("--output", default="subspace-channel.zip", help="Output ZIP file name")
     args = parser.parse_args()
 
@@ -33,7 +33,7 @@ def main():
 
     # Diagnostics has one immutable evolved package version. Refuse a stale
     # manifest or an override that could produce an incompatible release marker.
-    version = "1.3.0"
+    version = "1.3.1"
     if args.version and args.version != version:
         print(f"Error: only package version {version} is supported.", file=sys.stderr)
         sys.exit(1)
